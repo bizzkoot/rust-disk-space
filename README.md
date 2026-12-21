@@ -18,6 +18,14 @@ A lightweight, fast, native macOS disk space analyzer built with **Rust** (`axum
 - **📋 Copy for AI** — Copies a structured Markdown summary of the current folder (top 50 items + prompt) so you can paste it into any AI assistant to check what's safe to delete.
 - **Native macOS App** — Runs in its own lightweight `WKWebView` window (`~2.8 MB`), with `Cmd+Q` and window-close exit support.
 
+## 🌐 Live Demo (Demo Mode)
+
+Try the interactive UI with sample data right in your browser — no download needed:
+
+**[https://bizzkoot.github.io/rust-disk-space/](https://bizzkoot.github.io/rust-disk-space/)**
+
+> Demo Mode shows dummy data for live preview. To analyze your own Mac, download the app below or build from source.
+
 ## Download & Run (macOS)
 
 1. Download **`Rust Disk Space.app`** from [Releases](https://github.com/bizzkoot/rust-disk-space/releases).
