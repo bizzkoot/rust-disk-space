@@ -64,3 +64,7 @@ cd rust-disk-space
 cargo build --release
 .\target\release\rust-disk-space.exe
 ```
+
+## License
+
+Free for all — licensed under the [MIT License](LICENSE).
