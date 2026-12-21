@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rust Disk Space Analyzer</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #171a23;
+      --surface-hover: #1f2431;
+      --border: #2a3040;
+      --text: #e8ecf4;
+      --muted: #8b95a8;
+      --accent: #6c8cff;
+      --danger: #ff5f6d;
+      --danger-hover: #ff4253;
+      --success: #3ddc97;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6c8cff, #a78bfa);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .path-bar {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      margin-bottom: 12px;
+    }
+
+    .path-bar input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .path-bar input:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover { background: var(--surface-hover); border-color: #3d465d; }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover { background: #5a7bff; }
+
+    button.danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+    button.danger:hover { background: var(--danger-hover); }
+
+    button.icon-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    button.icon-btn:hover {
+      color: var(--danger);
+      border-color: rgba(255, 95, 109, 0.4);
+      background: rgba(255, 95, 109, 0.1);
+    }
+
+    .quick-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .quick-links .label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .chip {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .breadcrumbs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .breadcrumbs button {
+      border: none;
+      background: transparent;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: inherit;
+      color: var(--text);
+    }
+    .breadcrumbs button:hover { background: var(--surface-hover); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(300px, 420px) 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      display: grid;
+      place-items: center;
+      margin: 8px auto 16px;
+      width: 300px;
+      height: 300px;
+    }
+
+    svg.pie {
+      width: 300px;
+      height: 300px;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    .slice {
+      cursor: pointer;
+      transition: transform 0.18s ease, opacity 0.18s ease;
+      transform-origin: 150px 150px;
+    }
+
+    .slice.dimmed { opacity: 0.35; }
+    .slice.active { transform: scale(1.04); }
+
+    .chart-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 0 58px;
+    }
+
+    .chart-center .size {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .chart-center .name {
+      font-size: 0.8rem;
+      color: var(--muted);
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .list-header h2 {
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 520px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .item-row {
+      display: grid;
+      grid-template-columns: 12px 1fr auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.015);
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .item-row:hover, .item-row.active {
+      background: var(--surface-hover);
+      border-color: var(--border);
+    }
+
+    .item-row.clickable { cursor: pointer; }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .item-info { min-width: 0; }
+    .item-name {
+      font-size: 0.92rem;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-bg {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .item-size {
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+
+    .item-pct {
+      color: var(--muted);
+      font-size: 0.75rem;
+      display: block;
+    }
+
+    .empty, .loading {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .banner.error {
+      display: block;
+      background: rgba(255, 95, 109, 0.12);
+      border: 1px solid rgba(255, 95, 109, 0.35);
+      color: #ff9aa3;
+    }
+    .banner.success {
+      display: block;
+      background: rgba(61, 220, 151, 0.12);
+      border: 1px solid rgba(61, 220, 151, 0.35);
+      color: #82f0bf;
+    }
+    .banner.info {
+      display: block;
+      background: rgba(108, 140, 255, 0.12);
+      border: 1px solid rgba(108, 140, 255, 0.38);
+      color: #c7d5ff;
+    }
+
+    /* Live Progress Panel */
+    .progress-card {
+      background: var(--surface);
+      border: 1px solid rgba(108, 140, 255, 0.35);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      display: none;
+    }
+    .progress-card.active { display: block; }
+
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .progress-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 0.94rem;
+    }
+
+    .pulse-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 0 rgba(108, 140, 255, 0.7);
+      animation: pulse 1.2s ease-out infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(108, 140, 255, 0.7); }
+      70% { box-shadow: 0 0 0 9px rgba(108, 140, 255, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(108, 140, 255, 0); }
+    }
+
+    .progress-bar-track {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .progress-bar-indeterminate {
+      height: 100%;
+      width: 35%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), #a78bfa, var(--accent));
+      animation: slide 1.25s ease-in-out infinite;
+    }
+    @keyframes slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(310%); }
+    }
+
+    .progress-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .progress-stats strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .progress-path {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: rtl;
+      text-align: left;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 460px;
+      width: 100%;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal h3 {
+      font-size: 1.1rem;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal p {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .modal-path {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      word-break: break-all;
+      margin-bottom: 18px;
+      color: var(--text);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <img src="/icon.png" onerror="this.onerror=null;this.src='icon.png';" alt="Rust Disk Space" class="brand-icon" style="background:none; object-fit:cover;" />
+        <div>
+          <h1>Disk Space Analyzer</h1>
+          <span>Lightweight local analyzer powered by Rust</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="upBtn" title="Go to parent folder">↑ Parent</button>
+        <button id="refreshBtn" title="Rescan current folder">↻ Rescan</button>
+        <a href="https://github.com/bizzkoot/rust-disk-space" target="_blank" rel="noopener noreferrer" title="View on GitHub" style="display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; background:var(--surface); border:1px solid var(--border); color:var(--muted); text-decoration:none; transition:background 0.15s, color 0.15s;" onmouseover="this.style.color='var(--text)';this.style.background='var(--surface-hover)'" onmouseout="this.style.color='var(--muted)';this.style.background='var(--surface)'">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        </a>
+      </div>
+    </header>
+
+    <div class="path-bar">
+      <input id="pathInput" type="text" placeholder="Enter folder path to analyze..." />
+      <button id="scanBtn" class="primary">Analyze</button>
+    </div>
+
+    <div class="quick-links" id="quickLinks"></div>
+    <div class="breadcrumbs" id="breadcrumbs"></div>
+    <div class="banner" id="banner"></div>
+
+    <div class="progress-card" id="progressCard">
+      <div class="progress-top">
+        <div class="progress-title">
+          <span class="pulse-dot"></span>
+          <span>Scanning disk…</span>
+        </div>
+        <button id="cancelScanBtn" style="padding:5px 12px; font-size:0.8rem;">Cancel</button>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-indeterminate"></div>
+      </div>
+      <div class="progress-stats">
+        <span>Files: <strong id="progFiles">0</strong></span>
+        <span>Folders: <strong id="progDirs">0</strong></span>
+        <span>Size found: <strong id="progBytes">0 B</strong></span>
+        <span>Elapsed: <strong id="progElapsed">0.0s</strong></span>
+      </div>
+      <div class="progress-path" id="progPath">Starting...</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div style="display:flex; justify-content:center; gap:6px; margin-bottom:8px;">
+          <button id="modeDiskBtn" class="chip" style="border-color:var(--accent); color:var(--text);">Whole Disk</button>
+          <button id="modeFolderBtn" class="chip">Folder Only</button>
+        </div>
+        <div class="chart-wrap">
+          <svg class="pie" id="pieSvg" viewBox="0 0 300 300"></svg>
+          <div class="chart-center">
+            <div class="size" id="centerSize">—</div>
+            <div class="name" id="centerName">Loading...</div>
+          </div>
+        </div>
+        <div class="hint" id="diskSummary" style="margin-bottom:4px;">Disk: —</div>
+        <div class="hint">Click any folder slice to dig deeper</div>
+        <div class="stats" id="statsBar">
+          <span>Items: —</span>
+          <span>Skipped: —</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="list-header">
+          <h2 id="listTitle">Contents</h2>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span id="totalLabel" style="font-size:0.84rem; color:var(--muted);"></span>
+            <button id="copyAiBtn" title="Copy a structured summary of this folder to paste into an AI assistant" style="padding:5px 11px; font-size:0.8rem;" disabled>📋 Copy for AI</button>
+          </div>
+        </div>
+        <div id="listContainer" class="items-list">
+          <div class="empty">Choose a folder above or click <strong>Analyze</strong> to start scanning.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div class="modal-backdrop" id="deleteModal">
+    <div class="modal">
+      <h3>⚠️ Confirm Permanent Delete</h3>
+      <p id="modalMessage">Are you sure you want to permanently delete this item? This action cannot be undone.</p>
+      <div class="modal-path" id="modalPath"></div>
+      <div class="modal-actions">
+        <button id="cancelDeleteBtn">Cancel</button>
+        <button id="confirmDeleteBtn" class="danger">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PALETTE = [
+      '#6c8cff', '#a78bfa', '#38bdf8', '#34d399', '#fbbf24',
+      '#fb7185', '#f472b6', '#2dd4bf', '#818cf8', '#fb923c',
+      '#4ade80', '#e879f9', '#60a5fa', '#facc15', '#94a3b8'
+    ];
+
+    let currentData = null;
+    let pendingDelete = null;
+    let activeIndex = -1;
+    let activeJobId = null;
+    let pollTimer = null;
+    let pieMode = 'disk'; // 'disk' | 'folder'
+    let isDemoMode = false;
+
+    const DEMO_FS = {
+      '/Users/demo': {
+        parent: '/',
+        disk_total: 256 * 1024 ** 3,
+        disk_free: 112 * 1024 ** 3,
+        items: [
+          { name: 'Library', path: '/Users/demo/Library', size: 42.4 * 1024 ** 3, is_dir: true, file_count: 184210 },
+          { name: 'Projects', path: '/Users/demo/Projects', size: 18.6 * 1024 ** 3, is_dir: true, file_count: 92400 },
+          { name: '.gradle', path: '/Users/demo/.gradle', size: 11.2 * 1024 ** 3, is_dir: true, file_count: 68410 },
+          { name: 'Downloads', path: '/Users/demo/Downloads', size: 6.8 * 1024 ** 3, is_dir: true, file_count: 142 },
+          { name: '.npm', path: '/Users/demo/.npm', size: 4.1 * 1024 ** 3, is_dir: true, file_count: 29100 },
+          { name: 'Pictures', path: '/Users/demo/Pictures', size: 3.2 * 1024 ** 3, is_dir: true, file_count: 1850 },
+          { name: 'backup.tar.gz', path: '/Users/demo/backup.tar.gz', size: 1.9 * 1024 ** 3, is_dir: false, file_count: 1 },
+        ],
+      },
+      '/Users/demo/Library': {
+        parent: '/Users/demo',
+        disk_total: 256 * 1024 ** 3,
+        disk_free: 112 * 1024 ** 3,
+        items: [
+          { name: 'Application Support', path: '/Users/demo/Library/Application Support', size: 21.8 * 1024 ** 3, is_dir: true, file_count: 120400 },
+          { name: 'Caches', path: '/Users/demo/Library/Caches', size: 9.6 * 1024 ** 3, is_dir: true, file_count: 41200 },
+          { name: 'Android', path: '/Users/demo/Library/Android', size: 7.4 * 1024 ** 3, is_dir: true, file_count: 18300 },
+          { name: 'Containers', path: '/Users/demo/Library/Containers', size: 3.6 * 1024 ** 3, is_dir: true, file_count: 4310 },
+        ],
+      },
+      '/Users/demo/Projects': {
+        parent: '/Users/demo',
+        disk_total: 256 * 1024 ** 3,
+        disk_free: 112 * 1024 ** 3,
+        items: [
+          { name: 'web-app', path: '/Users/demo/Projects/web-app', size: 10.4 * 1024 ** 3, is_dir: true, file_count: 54200 },
+          { name: 'rust-cli', path: '/Users/demo/Projects/rust-cli', size: 5.1 * 1024 ** 3, is_dir: true, file_count: 24100 },
+          { name: 'mobile-app', path: '/Users/demo/Projects/mobile-app', size: 3.1 * 1024 ** 3, is_dir: true, file_count: 14100 },
+        ],
+      },
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      const val = bytes / Math.pow(1024, i);
+      return `${val >= 10 || i === 0 ? val.toFixed(1) : val.toFixed(2)} ${units[i]}`;
+    }
+
+    function showBanner(msg, type = 'error') {
+      const b = $('banner');
+      b.textContent = msg;
+      b.className = `banner ${type}`;
+      if (type === 'success') {
+        setTimeout(() => { b.className = 'banner'; }, 3500);
+      }
+    }
+
+    function clearBanner() {
+      $('banner').className = 'banner';
+    }
+
+    function colorFor(index) {
+      return PALETTE[index % PALETTE.length];
+    }
+
+    function renderBreadcrumbs(fullPath) {
+      const bc = $('breadcrumbs');
+      bc.innerHTML = '';
+      const parts = fullPath.split('/').filter(Boolean);
+      const rootBtn = document.createElement('button');
+      rootBtn.textContent = '/';
+      rootBtn.onclick = () => scan('/');
+      bc.appendChild(rootBtn);
+
+      let acc = '';
+      parts.forEach((part, idx) => {
+        const sep = document.createElement('span');
+        sep.textContent = '/';
+        bc.appendChild(sep);
+
+        acc += '/' + part;
+        const target = acc;
+        const btn = document.createElement('button');
+        btn.textContent = part;
+        if (idx < parts.length - 1) {
+          btn.onclick = () => scan(target);
+        } else {
+          btn.style.color = 'var(--accent)';
+        }
+        bc.appendChild(btn);
+      });
+    }
+
+    function setHover(index) {
+      activeIndex = index;
+      const slices = document.querySelectorAll('.slice');
+      const rows = document.querySelectorAll('.item-row');
+
+      slices.forEach((el) => {
+        const i = Number(el.dataset.idx);
+        el.classList.toggle('active', i === index);
+        el.classList.toggle('dimmed', index !== -1 && i !== index);
+      });
+
+      rows.forEach((el) => {
+        const i = Number(el.dataset.idx);
+        el.classList.toggle('active', i === index);
+      });
+
+      if (index === -1 || !currentData) {
+        $('centerSize').textContent = currentData ? formatBytes(currentData.total_size) : '—';
+        $('centerName').textContent = currentData ? `${currentData.item_count} items` : '';
+      } else {
+        const item = currentData.items[index];
+        if (item) {
+          $('centerSize').textContent = formatBytes(item.size);
+          $('centerName').textContent = `${item.name} (${item.percentage.toFixed(1)}%)`;
+        }
+      }
+    }
+
+    function renderPie(data) {
+      const svg = $('pieSvg');
+      svg.innerHTML = '';
+
+      const cx = 150, cy = 150, r = 108, stroke = 42;
+      const circumference = 2 * Math.PI * r;
+
+      if (!data.items.length || data.total_size === 0) {
+        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        ring.setAttribute('cx', cx);
+        ring.setAttribute('cy', cy);
+        ring.setAttribute('r', r);
+        ring.setAttribute('fill', 'none');
+        ring.setAttribute('stroke', '#2a3040');
+        ring.setAttribute('stroke-width', stroke);
+        svg.appendChild(ring);
+        setHover(-1);
+        return;
+      }
+
+      const useDisk = pieMode === 'disk' && data.disk_total > 0;
+      const freeSpace = useDisk ? data.disk_free : 0;
+      const denom = useDisk ? Math.max(data.disk_total, data.total_size + freeSpace) : data.total_size;
+      const otherUsed = useDisk ? Math.max(denom - freeSpace - data.total_size, 0) : 0;
+
+      // Show top 12 items individually, group the rest as "Other in folder"
+      const maxSlices = 12;
+      const visible = data.items.slice(0, maxSlices);
+      const rest = data.items.slice(maxSlices);
+      const restSize = rest.reduce((s, it) => s + it.size, 0);
+
+      let offset = 0;
+
+      const addSlice = (size, color, idx, onEnter, onClick) => {
+        if (size <= 0 || denom <= 0) return;
+        const len = (size / denom) * circumference;
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', cx);
+        circle.setAttribute('cy', cy);
+        circle.setAttribute('r', r);
+        circle.setAttribute('fill', 'none');
+        circle.setAttribute('stroke', color);
+        circle.setAttribute('stroke-width', stroke);
+        circle.setAttribute('stroke-dasharray', `${Math.max(len - 1.2, 0.5)} ${circumference}`);
+        circle.setAttribute('stroke-dashoffset', `${-offset}`);
+        circle.classList.add('slice');
+        circle.dataset.idx = idx;
+        if (onEnter) circle.addEventListener('mouseenter', onEnter);
+        circle.addEventListener('mouseleave', () => setHover(-1));
+        if (onClick) circle.addEventListener('click', onClick);
+        svg.appendChild(circle);
+        offset += len;
+      };
+
+      visible.forEach((item, idx) => {
+        addSlice(
+          item.size,
+          colorFor(idx),
+          idx,
+          () => setHover(idx),
+          item.is_dir ? () => scan(item.path) : null
+        );
+      });
+
+      if (restSize > 0) {
+        addSlice(restSize, '#64748b', -2, () => {
+          $('centerSize').textContent = formatBytes(restSize);
+          $('centerName').textContent = `${rest.length} smaller items`;
+        });
+      }
+
+      if (otherUsed > 0) {
+        addSlice(otherUsed, '#334155', -3, () => {
+          $('centerSize').textContent = formatBytes(otherUsed);
+          $('centerName').textContent = `Other used (${((otherUsed / denom) * 100).toFixed(1)}%)`;
+        });
+      }
+
+      if (freeSpace > 0) {
+        addSlice(freeSpace, '#22c55e', -4, () => {
+          $('centerSize').textContent = formatBytes(freeSpace);
+          $('centerName').textContent = `Free space (${((freeSpace / denom) * 100).toFixed(1)}%)`;
+        });
+      }
+
+      setHover(-1);
+    }
+
+    function renderList(data) {
+      const container = $('listContainer');
+      container.innerHTML = '';
+
+      if (!data.items.length) {
+        container.innerHTML = '<div class="empty">This folder is empty.</div>';
+        return;
+      }
+
+      data.items.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = `item-row ${item.is_dir ? 'clickable' : ''}`;
+        row.dataset.idx = idx;
+
+        const color = idx < 12 ? colorFor(idx) : '#475569';
+
+        const dot = document.createElement('div');
+        dot.className = 'dot';
+        dot.style.background = color;
+
+        const info = document.createElement('div');
+        info.className = 'item-info';
+
+        const name = document.createElement('div');
+        name.className = 'item-name';
+        name.textContent = `${item.is_dir ? '📁' : '📄'} ${item.name}`;
+
+        const barBg = document.createElement('div');
+        barBg.className = 'bar-bg';
+        const barFill = document.createElement('div');
+        barFill.className = 'bar-fill';
+        barFill.style.width = `${Math.max(item.percentage, item.size > 0 ? 0.6 : 0)}%`;
+        barFill.style.background = color;
+        barBg.appendChild(barFill);
+
+        info.appendChild(name);
+        info.appendChild(barBg);
+
+        const size = document.createElement('div');
+        size.className = 'item-size';
+        size.innerHTML = `${formatBytes(item.size)}<span class="item-pct">${item.percentage.toFixed(1)}%</span>`;
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'icon-btn';
+        delBtn.title = `Delete ${item.name}`;
+        delBtn.textContent = '🗑';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openDeleteModal(item);
+        });
+
+        row.appendChild(dot);
+        row.appendChild(info);
+        row.appendChild(size);
+        row.appendChild(delBtn);
+
+        row.addEventListener('mouseenter', () => setHover(idx));
+        row.addEventListener('mouseleave', () => setHover(-1));
+
+        if (item.is_dir) {
+          row.addEventListener('click', () => scan(item.path));
+        }
+
+        container.appendChild(row);
+      });
+    }
+
+    function openDeleteModal(item) {
+      pendingDelete = item;
+      const kind = item.is_dir ? 'folder and ALL its contents' : 'file';
+      $('modalMessage').textContent = `Are you sure you want to permanently delete this ${kind} (${formatBytes(item.size)})? This cannot be undone.`;
+      $('modalPath').textContent = item.path;
+      $('deleteModal').classList.add('open');
+    }
+
+    function closeDeleteModal() {
+      pendingDelete = null;
+      $('deleteModal').classList.remove('open');
+    }
+
+    async function confirmDelete() {
+      if (!pendingDelete) return;
+      const item = pendingDelete;
+      if (isDemoMode) {
+        const node = DEMO_FS[currentData.path];
+        if (node) node.items = node.items.filter((i) => i.path !== item.path);
+        showBanner(`Demo: removed "${item.name}" from sample view.`, 'success');
+        closeDeleteModal();
+        await scan(currentData.path, true);
+        return;
+      }
+      $('confirmDeleteBtn').disabled = true;
+      $('confirmDeleteBtn').textContent = 'Deleting...';
+
+      try {
+        const res = await fetch('/api/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item.path })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showBanner(data.message || 'Delete failed.', 'error');
+        } else {
+          showBanner(`Deleted "${item.name}" (${formatBytes(item.size)}).`, 'success');
+          if (currentData) await scan(currentData.path, true);
+        }
+      } catch (err) {
+        showBanner('Network error while deleting item.', 'error');
+      } finally {
+        $('confirmDeleteBtn').disabled = false;
+        $('confirmDeleteBtn').textContent = 'Delete Permanently';
+        closeDeleteModal();
+      }
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      $('progressCard').classList.remove('active');
+    }
+
+    async function cancelScan() {
+      if (!activeJobId) return;
+      const jid = activeJobId;
+      activeJobId = null;
+      stopPolling();
+      try {
+        await fetch(`/api/scan/cancel?job_id=${jid}`, { method: 'POST' });
+      } catch (_) {}
+      showBanner('Scan cancelled.', 'error');
+      if (currentData) {
+        setHover(-1);
+        $('listContainer').innerHTML = '';
+        renderList(currentData);
+      } else {
+        $('centerName').textContent = 'Cancelled';
+        $('listContainer').innerHTML = '<div class="empty">Scan was cancelled.</div>';
+      }
+    }
+
+    function updateProgressUI(p) {
+      $('progFiles').textContent = p.files_scanned.toLocaleString();
+      $('progDirs').textContent = p.dirs_scanned.toLocaleString();
+      $('progBytes').textContent = formatBytes(p.bytes_found);
+      $('progElapsed').textContent = `${(p.elapsed_ms / 1000).toFixed(1)}s`;
+      $('progPath').textContent = p.current_path || 'Scanning...';
+      $('centerSize').textContent = formatBytes(p.bytes_found);
+      $('centerName').textContent = `${p.files_scanned.toLocaleString()} files read…`;
+    }
+
+    async function scan(path, keepBanner = false) {
+      if (!keepBanner) clearBanner();
+      stopPolling();
+
+      if (isDemoMode) {
+        const target = DEMO_FS[path] ? path : '/Users/demo';
+        const node = DEMO_FS[target];
+        const totalSize = node.items.reduce((s, it) => s + it.size, 0);
+        const data = {
+          path: target,
+          parent: node.parent,
+          total_size: totalSize,
+          disk_total: node.disk_total,
+          disk_free: node.disk_free,
+          item_count: node.items.length,
+          skipped: 0,
+          items: node.items.map((it) => ({
+            ...it,
+            percentage: totalSize > 0 ? (it.size / totalSize) * 100 : 0,
+          })),
+        };
+        currentData = data;
+        $('pathInput').value = data.path;
+        $('upBtn').disabled = !data.parent || data.parent === '/';
+        $('copyAiBtn').disabled = !data.items.length;
+        $('statsBar').innerHTML = `<span>Items: ${data.item_count}</span><span>Skipped: 0</span>`;
+        $('diskSummary').innerHTML = `<span style="color:#4ade80;">● Free: ${formatBytes(data.disk_free)}</span> · <span style="color:#94a3b8;">● Other used</span> · Total disk: ${formatBytes(data.disk_total)}`;
+        $('totalLabel').textContent = `Total: ${formatBytes(data.total_size)} (demo)`;
+        renderBreadcrumbs(data.path);
+        renderPie(data);
+        renderList(data);
+        if (!keepBanner) {
+          showBanner('Demo Mode (Sample Data): This is dummy data for live preview. To analyze your own Mac, download Rust Disk Space.app from Releases or build from source.', 'info');
+        }
+        return;
+      }
+
+      $('pathInput').value = path;
+      $('progressCard').classList.add('active');
+      $('progFiles').textContent = '0';
+      $('progDirs').textContent = '0';
+      $('progBytes').textContent = '0 B';
+      $('progElapsed').textContent = '0.0s';
+      $('progPath').textContent = path;
+      $('listContainer').innerHTML = '<div class="loading"><div class="spinner"></div>Reading folder contents...</div>';
+      $('centerName').textContent = 'Starting scan...';
+
+      let jobId;
+      try {
+        const res = await fetch(`/api/scan/start?path=${encodeURIComponent(path)}`);
+        const started = await res.json();
+        jobId = started.job_id;
+        activeJobId = jobId;
+      } catch (err) {
+        stopPolling();
+        showBanner('Failed to connect to local server.', 'error');
+        return;
+      }
+
+      const poll = async () => {
+        if (activeJobId !== jobId) return;
+        try {
+          const res = await fetch(`/api/scan/status?job_id=${jobId}`);
+          if (!res.ok) {
+            stopPolling();
+            showBanner('Scan job lost.', 'error');
+            return;
+          }
+          const p = await res.json();
+          if (activeJobId !== jobId) return;
+
+          if (p.status === 'scanning') {
+            updateProgressUI(p);
+            pollTimer = setTimeout(poll, 120);
+            return;
+          }
+
+          stopPolling();
+          activeJobId = null;
+
+          if (p.status === 'cancelled') {
+            return;
+          }
+
+          if (p.status === 'error') {
+            showBanner(p.error || 'Failed to scan directory.', 'error');
+            $('listContainer').innerHTML = '<div class="empty">Unable to read this folder.</div>';
+            return;
+          }
+
+          const data = p.result;
+          currentData = data;
+          $('pathInput').value = data.path;
+          $('upBtn').disabled = !data.parent;
+          $('copyAiBtn').disabled = !data.items.length;
+          $('statsBar').innerHTML = `<span>Items: ${data.item_count}</span><span>Skipped: ${data.skipped}</span>`;
+          if (data.disk_total > 0) {
+            $('diskSummary').innerHTML = `<span style="color:#4ade80;">● Free: ${formatBytes(data.disk_free)}</span> · <span style="color:#94a3b8;">● Other used</span> · Total disk: ${formatBytes(data.disk_total)}`;
+          } else {
+            $('diskSummary').textContent = 'Disk: unavailable';
+          }
+          $('totalLabel').textContent = `Total: ${formatBytes(data.total_size)} (${(p.elapsed_ms / 1000).toFixed(1)}s)`;
+          renderBreadcrumbs(data.path);
+          renderPie(data);
+          renderList(data);
+        } catch (err) {
+          stopPolling();
+          showBanner('Failed to connect to local server.', 'error');
+        }
+      };
+
+      poll();
+    }
+
+    function renderOverviewPie(diskTotal, diskFree) {
+      const svg = $('pieSvg');
+      svg.innerHTML = '';
+      const cx = 150, cy = 150, r = 108, stroke = 42;
+      const circumference = 2 * Math.PI * r;
+
+      if (!diskTotal || diskTotal <= 0) {
+        $('centerSize').textContent = 'Ready';
+        $('centerName').textContent = 'Click Analyze to scan';
+        $('diskSummary').textContent = 'Disk: —';
+        return;
+      }
+
+      const used = Math.max(diskTotal - diskFree, 0);
+      let offset = 0;
+
+      const addOverviewSlice = (size, color, label) => {
+        if (size <= 0) return;
+        const len = (size / diskTotal) * circumference;
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', cx);
+        circle.setAttribute('cy', cy);
+        circle.setAttribute('r', r);
+        circle.setAttribute('fill', 'none');
+        circle.setAttribute('stroke', color);
+        circle.setAttribute('stroke-width', stroke);
+        circle.setAttribute('stroke-dasharray', `${Math.max(len - 1.2, 0.5)} ${circumference}`);
+        circle.setAttribute('stroke-dashoffset', `${-offset}`);
+        circle.classList.add('slice');
+        circle.addEventListener('mouseenter', () => {
+          $('centerSize').textContent = formatBytes(size);
+          $('centerName').textContent = `${label} (${((size / diskTotal) * 100).toFixed(1)}%)`;
+        });
+        circle.addEventListener('mouseleave', () => {
+          $('centerSize').textContent = formatBytes(diskFree);
+          $('centerName').textContent = `Free of ${formatBytes(diskTotal)}`;
+        });
+        svg.appendChild(circle);
+        offset += len;
+      };
+
+      addOverviewSlice(used, '#6c8cff', 'Used space');
+      addOverviewSlice(diskFree, '#22c55e', 'Free space');
+
+      $('centerSize').textContent = formatBytes(diskFree);
+      $('centerName').textContent = `Free of ${formatBytes(diskTotal)}`;
+      $('diskSummary').innerHTML = `<span style="color:#4ade80;">● Free: ${formatBytes(diskFree)}</span> · <span style="color:#6c8cff;">● Used: ${formatBytes(used)}</span> · Total: ${formatBytes(diskTotal)}`;
+      $('statsBar').innerHTML = `<span>Ready to scan</span><span></span>`;
+    }
+    function buildAiPrompt(data) {
+      const limit = 50;
+      const top = data.items.slice(0, limit);
+      const rest = data.items.slice(limit);
+      const restSize = rest.reduce((s, it) => s + it.size, 0);
+
+      const lines = [
+        `I'm analyzing disk usage on my Mac and want to free up space.`,
+        `Please review the items below and group them into:`,
+        `1. **Safe to Delete** (caches, temp files, unused installers)`,
+        `2. **Likely Safe / Rebuildable** (dev caches, build artifacts, VM/container data)`,
+        `3. **Keep / Do Not Touch** (system, app data, personal files)`,
+        `Give a brief reason for each and suggest the safest way to clean it up.`,
+        ``,
+        `### Scan Summary`,
+        `- **Folder:** \`${data.path}\``,
+        `- **Total Size (real disk blocks):** ${formatBytes(data.total_size)}`,
+        `- **Items:** ${data.item_count} (skipped: ${data.skipped})`,
+        ``,
+        `| Type | Name | Size | % | Files | Full Path |`,
+        `| --- | --- | ---: | ---: | ---: | --- |`,
+      ];
+
+      top.forEach((it) => {
+        const type = it.is_dir ? 'Folder' : 'File';
+        const safeName = it.name.replace(/\|/g, '\\|');
+        const safePath = it.path.replace(/\|/g, '\\|');
+        lines.push(`| ${type} | ${safeName} | ${formatBytes(it.size)} | ${it.percentage.toFixed(1)}% | ${it.file_count} | \`${safePath}\` |`);
+      });
+
+      if (rest.length > 0) {
+        lines.push(`| — | *${rest.length} smaller items omitted* | ${formatBytes(restSize)} | ${data.total_size > 0 ? ((restSize / data.total_size) * 100).toFixed(1) : '0.0'}% | — | — |`);
+      }
+
+      return lines.join('\n');
+    }
+
+    async function copyForAi() {
+      if (!currentData || !currentData.items.length) return;
+      const text = buildAiPrompt(currentData);
+      const btn = $('copyAiBtn');
+
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+
+      const orig = btn.textContent;
+      btn.textContent = '✓ Copied!';
+      showBanner('Copied folder summary for AI — paste it into ChatGPT, Claude, or Gemini.', 'success');
+      setTimeout(() => { btn.textContent = orig; }, 2200);
+    }
+
+    async function init() {
+      $('scanBtn').onclick = () => scan($('pathInput').value.trim());
+      $('pathInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') scan($('pathInput').value.trim());
+      });
+      $('upBtn').onclick = () => {
+        if (currentData && currentData.parent) scan(currentData.parent);
+      };
+      $('refreshBtn').onclick = () => {
+        if (currentData) scan(currentData.path);
+      };
+      $('copyAiBtn').onclick = copyForAi;
+      $('cancelScanBtn').onclick = cancelScan;
+      const setMode = (mode) => {
+        pieMode = mode;
+        $('modeDiskBtn').style.borderColor = mode === 'disk' ? 'var(--accent)' : 'var(--border)';
+        $('modeFolderBtn').style.borderColor = mode === 'folder' ? 'var(--accent)' : 'var(--border)';
+        if (currentData) renderPie(currentData);
+      };
+      $('modeDiskBtn').onclick = () => setMode('disk');
+      $('modeFolderBtn').onclick = () => setMode('folder');
+
+      // Ensure Cmd+Q quits the native macOS app immediately
+      window.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'q') {
+          e.preventDefault();
+          if (window.ipc) window.ipc.postMessage('quit');
+        }
+      });
+      $('cancelDeleteBtn').onclick = closeDeleteModal;
+      $('confirmDeleteBtn').onclick = confirmDelete;
+      $('deleteModal').addEventListener('click', (e) => {
+        if (e.target === $('deleteModal')) closeDeleteModal();
+      });
+
+      try {
+        const res = await fetch('/api/defaults');
+        if (!res.ok) throw new Error('no backend');
+        const defaults = await res.json();
+
+        const ql = $('quickLinks');
+        ql.innerHTML = '<span class="label">Quick jump:</span>';
+        defaults.quick_links.forEach((link) => {
+          const btn = document.createElement('button');
+          btn.className = 'chip';
+          btn.textContent = link.label;
+          btn.onclick = () => scan(link.path);
+          ql.appendChild(btn);
+        });
+
+        $('pathInput').value = defaults.home;
+        $('upBtn').disabled = true;
+        renderBreadcrumbs(defaults.home);
+        renderOverviewPie(defaults.disk_total, defaults.disk_free);
+      } catch (_) {
+        isDemoMode = true;
+        const ql = $('quickLinks');
+        ql.innerHTML = '<span class="label">Demo folders:</span>';
+        [
+          { label: 'Home', path: '/Users/demo' },
+          { label: 'Library', path: '/Users/demo/Library' },
+          { label: 'Projects', path: '/Users/demo/Projects' },
+        ].forEach((link) => {
+          const btn = document.createElement('button');
+          btn.className = 'chip';
+          btn.textContent = link.label;
+          btn.onclick = () => scan(link.path);
+          ql.appendChild(btn);
+        });
+        $('pathInput').value = '/Users/demo';
+        $('upBtn').disabled = true;
+        renderBreadcrumbs('/Users/demo');
+        renderOverviewPie(256 * 1024 ** 3, 112 * 1024 ** 3);
+        showBanner('Demo Mode (Sample Data): This is dummy data for live preview. To analyze your own Mac, download Rust Disk Space.app from Releases or build from source.', 'info');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
